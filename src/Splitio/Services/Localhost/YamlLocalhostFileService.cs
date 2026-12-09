@@ -1,9 +1,7 @@
 ﻿using Splitio.Domain;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using YamlDotNet.RepresentationModel;
 
 namespace Splitio.Services.Localhost
 {
@@ -13,73 +11,37 @@ namespace Splitio.Services.Localhost
         {
             var splits = new ConcurrentDictionary<string, ParsedSplit>();
 
-            using (var reader = new StreamReader(File.OpenText(filePath).BaseStream))
+            var entries = new LocalhostYamlParser(filePath).Parse();
+
+            foreach (var entry in entries)
             {
-                var yaml = new YamlStream();
-                yaml.Load(reader);
+                var splitToAdd = CreateParsedSplit(entry.FeatureName, Control, new List<ConditionWithLogic>());
+                splitToAdd.conditions.Add(CreateCondition(entry.Treatment, entry.Keys));
 
-                var sequenceNodes = (YamlSequenceNode)yaml.Documents[0].RootNode;
-
-                object keyOrKeys;
-                string config;
-
-                foreach (var children in sequenceNodes.Children)
+                if (!string.IsNullOrEmpty(entry.Config))
                 {
-                    var mapping = ((YamlMappingNode)children).FirstOrDefault();
+                    splitToAdd.configurations = new Dictionary<string, string> { { entry.Treatment, entry.Config } };
+                }
 
-                    var splitName = mapping.Key.ToString();
-                    var treatment = mapping.Value["treatment"]?.ToString();
-                    try { keyOrKeys = mapping.Value["keys"]; } catch { keyOrKeys = null; }
-                    try { config = ((YamlScalarNode)mapping.Value["config"]).Value; } catch { config = null; }
+                if (splits.ContainsKey(entry.FeatureName))
+                {
+                    var oldSplit = splits[entry.FeatureName];
 
-                    List<string> keys = null;
-                    var splitToAdd = CreateParsedSplit(splitName, Control, new List<ConditionWithLogic>());
-
-                    if (keyOrKeys != null)
+                    if (oldSplit.configurations != null)
                     {
-                        keys = new List<string>();
+                        splitToAdd.configurations = splitToAdd.configurations ?? new Dictionary<string, string>();
 
-                        if (keyOrKeys is YamlScalarNode)
-                        {
-                            keys.Add(((YamlScalarNode)keyOrKeys).Value);
-                        }
-                        else
-                        {
-                            var sequenceKeys = (YamlSequenceNode)keyOrKeys;
-                            foreach (var aKey in sequenceKeys)
-                            {
-                                keys.Add(((YamlScalarNode)aKey).Value);
-                            }
-                        }
+                        foreach (var conf in oldSplit.configurations)
+                            splitToAdd.configurations.Add(conf.Key, conf.Value);
                     }
 
-                    splitToAdd.conditions.Add(CreateCondition(treatment, keys));
-
-                    if (!string.IsNullOrEmpty(config))
-                    {
-                        splitToAdd.configurations = new Dictionary<string, string> { { treatment, config } };
-                    }
-
-                    if (splits.ContainsKey(splitName))
-                    {
-                        var oldSplit = splits[splitName];
-
-                        if (oldSplit.configurations != null)
-                        {
-                            splitToAdd.configurations = splitToAdd.configurations ?? new Dictionary<string, string>();
-
-                            foreach (var conf in oldSplit.configurations)
-                                splitToAdd.configurations.Add(conf.Key, conf.Value);
-                        }
-
-                        splitToAdd.conditions.AddRange(oldSplit.conditions);
-                        splitToAdd.conditions = splitToAdd.conditions.OrderBy(c => c.conditionType).ToList();
-                        splits.TryUpdate(splitName, splitToAdd, oldSplit);
-                    }
-                    else
-                    {
-                        splits.TryAdd(splitName, splitToAdd);
-                    }
+                    splitToAdd.conditions.AddRange(oldSplit.conditions);
+                    splitToAdd.conditions = splitToAdd.conditions.OrderBy(c => c.conditionType).ToList();
+                    splits.TryUpdate(entry.FeatureName, splitToAdd, oldSplit);
+                }
+                else
+                {
+                    splits.TryAdd(entry.FeatureName, splitToAdd);
                 }
             }
 

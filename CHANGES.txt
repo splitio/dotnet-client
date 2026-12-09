@@ -1,5 +1,8 @@
 CHANGES
 
+7.13.2 (TBD)
+- Removed YamlDotNet dependency from localhost YAML parsing to address CVE-2026-142212.
+
 7.13.1 (Nov 3, 2026)
 - Added support for .NET 10
 - Fixed SSE streaming to reconnect when the connection fails or the stream closes unexpectedly.
