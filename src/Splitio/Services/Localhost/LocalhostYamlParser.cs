@@ -355,7 +355,7 @@ namespace Splitio.Services.Localhost
                     continue;
                 }
 
-                var indent = GetIndent(raw, _index + 1);
+                var indent = CountLeadingSpaces(raw);
                 if (indent <= parentIndent)
                 {
                     break;
@@ -636,13 +636,20 @@ namespace Splitio.Services.Localhost
             _index = line.Index + 1;
         }
 
-        private static int GetIndent(string line, int lineNumber)
+        private static int CountLeadingSpaces(string line)
         {
             var indent = 0;
             while (indent < line.Length && line[indent] == ' ')
             {
                 indent++;
             }
+
+            return indent;
+        }
+
+        private static int GetIndent(string line, int lineNumber)
+        {
+            var indent = CountLeadingSpaces(line);
 
             if (indent < line.Length && line[indent] == '\t')
             {
@@ -786,12 +793,17 @@ namespace Splitio.Services.Localhost
                 return true;
             }
 
-            if (text[previous] == ':' || text[previous] == '[' || text[previous] == ',')
+            if (text[previous] == '[' || text[previous] == ',')
             {
                 return true;
             }
 
-            if (text[previous] != '-')
+            if (text[previous] == ':')
+            {
+                return previous + 1 < text.Length && char.IsWhiteSpace(text[previous + 1]);
+            }
+
+            if (text[previous] != '-' || previous + 1 >= text.Length || !char.IsWhiteSpace(text[previous + 1]))
             {
                 return false;
             }

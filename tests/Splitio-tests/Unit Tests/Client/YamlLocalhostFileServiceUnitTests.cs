@@ -83,7 +83,13 @@ namespace Splitio_Tests.Unit_Tests.Client
                 "    treatment: \"on\"",
                 "    keys:",
                 "    - alice",
-                "    - bob"
+                "    - bob",
+                "- tabbed_config:",
+                "    treatment: \"on\"",
+                "    config: |-",
+                "      {",
+                "      \t\"desc\": \"tabbed\"",
+                "      }"
             });
 
             var splits = Parse(yaml);
@@ -94,6 +100,7 @@ namespace Splitio_Tests.Unit_Tests.Client
             Assert.AreEqual("{\"desc\":\"clipped\"}\n", splits["clipped_config"].configurations["on"]);
             Assert.AreEqual("first line second line\nnext paragraph", splits["folded_paragraphs"].configurations["on"]);
             Assert.AreEqual("whitelisted alice, bob", splits["indentless_keys"].conditions.Single().label);
+            Assert.AreEqual("{\n\t\"desc\": \"tabbed\"\n}", splits["tabbed_config"].configurations["on"]);
         }
 
         [TestMethod]
@@ -104,7 +111,7 @@ namespace Splitio_Tests.Unit_Tests.Client
                 "---",
                 "- \"feature:quoted\":",
                 "    treatment: \"on\" # treatment comment",
-                "    keys: [\"double,key\", 'single # key', plain#key, O'Brien, bob\"admin, plain:colon]",
+                "    keys: [\"double,key\", 'single # key', plain#key, O'Brien, bob\"admin, plain:colon, foo:'bar, foo:\"bar, -'dash]",
                 "    config: '{\"desc\":\"# value\"}'",
                 "- escaped:",
                 "    treatment: \"\\u006f\\u006e\"",
@@ -118,7 +125,7 @@ namespace Splitio_Tests.Unit_Tests.Client
 
             Assert.IsTrue(splits.ContainsKey("feature:quoted"));
             var feature = splits["feature:quoted"];
-            Assert.AreEqual("whitelisted double,key, single # key, plain#key, O'Brien, bob\"admin, plain:colon", feature.conditions.Single().label);
+            Assert.AreEqual("whitelisted double,key, single # key, plain#key, O'Brien, bob\"admin, plain:colon, foo:'bar, foo:\"bar, -'dash", feature.conditions.Single().label);
             Assert.AreEqual("{\"desc\":\"# value\"}", feature.configurations["on"]);
             Assert.AreEqual("on", splits["escaped"].conditions.Single().partitions.Single().treatment);
             Assert.AreEqual("{}", splits["escaped"].configurations["on"]);
