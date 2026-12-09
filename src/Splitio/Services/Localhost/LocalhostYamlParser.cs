@@ -179,9 +179,9 @@ namespace Splitio.Services.Localhost
             var keyIndent = -1;
             ContentLine line;
 
-            while (TryPeekContent(out line) && line.Indent > propertyLine.Indent)
+            while (TryPeekContent(out line) && (line.Indent > propertyLine.Indent || (line.Indent == propertyLine.Indent && IsSequenceEntry(line.Content))))
             {
-                if (line.Content.Length < 2 || line.Content[0] != '-' || !char.IsWhiteSpace(line.Content[1]))
+                if (!IsSequenceEntry(line.Content))
                 {
                     throw Error(line.Number, "expected a scalar key sequence entry");
                 }
@@ -257,7 +257,7 @@ namespace Splitio.Services.Localhost
                     continue;
                 }
 
-                if (current == '"' || current == '\'')
+                if ((current == '"' || current == '\'') && CanStartQuotedScalar(value, i))
                 {
                     item.Append(current);
                     inDoubleQuotes = current == '"';
@@ -273,7 +273,7 @@ namespace Splitio.Services.Localhost
 
                 if (current == ',')
                 {
-                    keys.Add(ParseScalar(item.ToString(), lineNumber, false));
+                    keys.Add(ParseFlowKeyScalar(item.ToString(), lineNumber));
                     item.Clear();
                     lastWasComma = true;
                     continue;
@@ -284,7 +284,7 @@ namespace Splitio.Services.Localhost
                     var finalItem = item.ToString();
                     if (finalItem.Trim().Length > 0)
                     {
-                        keys.Add(ParseScalar(finalItem, lineNumber, false));
+                        keys.Add(ParseFlowKeyScalar(finalItem, lineNumber));
                     }
                     else if (lastWasComma)
                     {
@@ -311,6 +311,16 @@ namespace Splitio.Services.Localhost
             }
 
             throw Error(lineNumber, "unterminated inline key list");
+        }
+
+        private string ParseFlowKeyScalar(string value, int lineNumber)
+        {
+            if (FindKeyValueSeparator(value) >= 0)
+            {
+                throw Error(lineNumber, "nested mappings are not supported for 'keys'");
+            }
+
+            return ParseScalar(value, lineNumber, false);
         }
 
         private string ParseConfig(string value, ContentLine propertyLine)
@@ -544,7 +554,7 @@ namespace Splitio.Services.Localhost
                             throw Error(lineNumber, "invalid Unicode code point");
                         }
 
-                        result.Append(char.ConvertFromUtf32(codePoint));
+                        result.Append(char.ConvertFromUtf32((int)codePoint));
                         break;
                     default:
                         throw Error(lineNumber, $"unsupported escape sequence '\\{escaped}'");
@@ -554,7 +564,7 @@ namespace Splitio.Services.Localhost
             throw Error(lineNumber, "unterminated double-quoted scalar");
         }
 
-        private static int ParseHexCodePoint(string text, ref int index, int digits, int lineNumber)
+        private static uint ParseHexCodePoint(string text, ref int index, int digits, int lineNumber)
         {
             if (index + digits >= text.Length)
             {
@@ -563,8 +573,8 @@ namespace Splitio.Services.Localhost
 
             var value = text.Substring(index + 1, digits);
             index += digits;
-            int parsed;
-            if (!int.TryParse(value, System.Globalization.NumberStyles.HexNumber, null, out parsed))
+            uint parsed;
+            if (!uint.TryParse(value, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out parsed))
             {
                 throw Error(lineNumber, "invalid hexadecimal escape sequence");
             }
@@ -686,7 +696,7 @@ namespace Splitio.Services.Localhost
                     continue;
                 }
 
-                if (current == '"' || current == '\'')
+                if ((current == '"' || current == '\'') && CanStartQuotedScalar(line, i))
                 {
                     inDoubleQuotes = current == '"';
                     inSingleQuotes = current == '\'';
@@ -744,7 +754,7 @@ namespace Splitio.Services.Localhost
                     continue;
                 }
 
-                if (current == '"' || current == '\'')
+                if ((current == '"' || current == '\'') && CanStartQuotedScalar(text, i))
                 {
                     inDoubleQuotes = current == '"';
                     inSingleQuotes = current == '\'';
@@ -756,6 +766,43 @@ namespace Splitio.Services.Localhost
             }
 
             return -1;
+        }
+
+        private static bool IsSequenceEntry(string content)
+        {
+            return content.Length >= 2 && content[0] == '-' && char.IsWhiteSpace(content[1]);
+        }
+
+        private static bool CanStartQuotedScalar(string text, int quoteIndex)
+        {
+            var previous = quoteIndex - 1;
+            while (previous >= 0 && char.IsWhiteSpace(text[previous]))
+            {
+                previous--;
+            }
+
+            if (previous < 0)
+            {
+                return true;
+            }
+
+            if (text[previous] == ':' || text[previous] == '[' || text[previous] == ',')
+            {
+                return true;
+            }
+
+            if (text[previous] != '-')
+            {
+                return false;
+            }
+
+            var beforeDash = previous - 1;
+            while (beforeDash >= 0 && char.IsWhiteSpace(text[beforeDash]))
+            {
+                beforeDash--;
+            }
+
+            return beforeDash < 0 || text[beforeDash] == '[' || text[beforeDash] == ',';
         }
 
         private static FormatException Error(int lineNumber, string message)

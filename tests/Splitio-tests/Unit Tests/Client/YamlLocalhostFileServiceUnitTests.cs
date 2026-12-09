@@ -78,7 +78,12 @@ namespace Splitio_Tests.Unit_Tests.Client
                 "      first line",
                 "      second line",
                 "",
-                "      next paragraph"
+                "      next paragraph",
+                "- indentless_keys:",
+                "    treatment: \"on\"",
+                "    keys:",
+                "    - alice",
+                "    - bob"
             });
 
             var splits = Parse(yaml);
@@ -88,6 +93,7 @@ namespace Splitio_Tests.Unit_Tests.Client
             Assert.AreEqual("{\"desc\": \"folded\"}", splits["folded_config"].configurations["on"]);
             Assert.AreEqual("{\"desc\":\"clipped\"}\n", splits["clipped_config"].configurations["on"]);
             Assert.AreEqual("first line second line\nnext paragraph", splits["folded_paragraphs"].configurations["on"]);
+            Assert.AreEqual("whitelisted alice, bob", splits["indentless_keys"].conditions.Single().label);
         }
 
         [TestMethod]
@@ -98,7 +104,7 @@ namespace Splitio_Tests.Unit_Tests.Client
                 "---",
                 "- \"feature:quoted\":",
                 "    treatment: \"on\" # treatment comment",
-                "    keys: [\"double,key\", 'single # key', plain#key]",
+                "    keys: [\"double,key\", 'single # key', plain#key, O'Brien, bob\"admin, plain:colon]",
                 "    config: '{\"desc\":\"# value\"}'",
                 "- escaped:",
                 "    treatment: \"\\u006f\\u006e\"",
@@ -112,7 +118,7 @@ namespace Splitio_Tests.Unit_Tests.Client
 
             Assert.IsTrue(splits.ContainsKey("feature:quoted"));
             var feature = splits["feature:quoted"];
-            Assert.AreEqual("whitelisted double,key, single # key, plain#key", feature.conditions.Single().label);
+            Assert.AreEqual("whitelisted double,key, single # key, plain#key, O'Brien, bob\"admin, plain:colon", feature.conditions.Single().label);
             Assert.AreEqual("{\"desc\":\"# value\"}", feature.configurations["on"]);
             Assert.AreEqual("on", splits["escaped"].conditions.Single().partitions.Single().treatment);
             Assert.AreEqual("{}", splits["escaped"].configurations["on"]);
@@ -135,6 +141,9 @@ namespace Splitio_Tests.Unit_Tests.Client
         [DataRow("feature: \"on\"")]
         [DataRow("- feature:\n")]
         [DataRow("- feature:\n    treatment: \"on\"\n    keys: [one,,two]")]
+        [DataRow("- feature:\n    treatment: \"on\"\n    keys: [alice: admin]")]
+        [DataRow("- feature:\n    treatment: \"\\UFFFFFFFF\"")]
+        [DataRow("- feature:\n    treatment: \"\\x 4\"")]
         [DataRow("- feature:\n    treatment: \"on\"\n    unsupported: value")]
         [DataRow("- feature:\n    treatment: \"on\"\n    treatment: \"off\"")]
         [DataRow("- feature:\n    treatment: *alias")]
